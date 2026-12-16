@@ -109,11 +109,7 @@ npm run build
 Gateway local mặc định ở `http://localhost:3000`; Swagger ở
 `http://localhost:3000/api-docs`.
 
-## CI/CD
+## CI
 
-`.github/workflows/ci.yml` gọi reusable workflow kiểm tra Node.js được pin trong
-[Logger](https://github.com/lethanh2006/Logger). Workflow chạy kiểm tra dependency
-và bảo mật, lint, format, test và build. Push thành công vào nhánh mặc định sẽ
-kích hoạt `.github/workflows/cd.yml` để deploy đúng commit lên VPS thông qua
-reusable deployment workflow đã pin. Xem [.github/CI.md](.github/CI.md) để biết
-secret cần thiết và quy trình phát hành.
+`.github/workflows/ci.yml` dùng reusable workflow kiểm tra Node.js đã pin từ
+[Logger](https://github.com/lethanh2006/Logger). Xem [.github/CI.md](.github/CI.md).

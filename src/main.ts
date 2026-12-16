@@ -15,8 +15,8 @@ import { appLogger, nestLogger } from './common/logging/logger';
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { logger: nestLogger });
 
-  // Trên VPS: Internet -> Nginx của host -> container Gateway. Chỉ tin đúng một
-  // proxy để request.ip là IP thật của client.
+  // Khi có một reverse proxy phía trước (Nginx), chỉ tin đúng proxy đó để request.ip
+  // là IP thật của client.
   app.getHttpAdapter().getInstance().set('trust proxy', 1);
 
   app.enableShutdownHooks();
