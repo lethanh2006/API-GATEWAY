@@ -25,7 +25,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import type { AuthenticatedRequest } from '../../common/interfaces/request-context.interface';
 import { UserService } from '../user/user.service';
-import { AuthService, type Session } from './auth.service';
+import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -51,12 +51,10 @@ export class AuthController {
   @ApiOperation({ summary: 'Đăng ký tài khoản mới (PUBLIC)' })
   async register(@Body() body: RegisterDto) {
     const result = await this.authService.register(body);
-    await this.userService.ensureProfile({
-      _id: result.userId,
-      email: body.email,
-      username: body.username,
-      role: 'user',
-    });
+    await this.userService.ensureProfile(
+      { _id: result.userId, email: body.email, role: 'user' },
+      body.username,
+    );
     return result;
   }
 
@@ -77,15 +75,17 @@ export class AuthController {
     summary: 'Đăng nhập bước 2 — xác thực OTP, nhận token (PUBLIC)',
   })
   async verifyOtp(@Body() body: VerifyOtpDto) {
-    return this.withUsername(await this.authService.verifyOtp(body));
+    const session = await this.authService.verifyOtp(body);
+    await this.userService.ensureProfile(session.user);
+    return session;
   }
 
   @Post('refresh')
   @Public()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Làm mới Access Token (PUBLIC)' })
-  async refresh(@Body() body: RefreshTokenDto) {
-    return this.withUsername(await this.authService.refresh(body));
+  refresh(@Body() body: RefreshTokenDto) {
+    return this.authService.refresh(body);
   }
 
   @Post('login-google')
@@ -93,7 +93,10 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Đăng nhập bằng Google (PUBLIC)' })
   async loginWithGoogle(@Body() body: LoginGoogleDto) {
-    return this.withUsername(await this.authService.loginWithGoogle(body));
+    const { googleName, ...session } =
+      await this.authService.loginWithGoogle(body);
+    await this.userService.ensureProfile(session.user, googleName);
+    return session;
   }
 
   @Get('me')
@@ -159,14 +162,5 @@ export class AuthController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.authService.updateUserRole(userId, body.role, req.user);
-  }
-
-  /**
-   * Auth không giữ username: lấy từ hồ sơ User (tạo nếu chưa có, lần đầu dùng tên Google hoặc
-   * phần trước @ của email) rồi điền vào phiên trả cho FE.
-   */
-  private async withUsername(session: Session): Promise<Session> {
-    const username = await this.userService.ensureProfile(session.user);
-    return { ...session, user: { ...session.user, username } };
   }
 }

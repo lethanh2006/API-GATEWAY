@@ -98,13 +98,13 @@ test('me ghép hồ sơ User với email, vai trò của người gọi mà khô
   );
 });
 
-test('me vẫn trả khi User chưa có hồ sơ: tên tạm là phần trước @ của email', async () => {
+test('me vẫn trả khi User chưa có hồ sơ: username là null', async () => {
   const { service } = harness({});
 
   assert.deepEqual(await service.getMyProfile(MEMBER), {
     user: {
       _id: MEMBER._id,
-      username: 'an.nguyen',
+      username: null,
       email: MEMBER.email,
       role: 'user',
     },
@@ -147,7 +147,7 @@ test('danh bạ admin đọc User và Auth song song, lấy theo Auth và sắp 
       { _id: 'b', username: 'Bình', email: 'binh@example.com', role: 'admin' },
       {
         _id: 'c',
-        username: 'chua.co.ho.so',
+        username: null,
         email: 'chua.co.ho.so@example.com',
         role: 'user',
       },
@@ -180,7 +180,7 @@ test('hồ sơ đầy đủ cho admin ghép User với tài khoản Auth', async
   assert.deepEqual(await service.getFullProfileByAdmin('target', ADMIN), {
     user: {
       _id: 'target',
-      username: 'target',
+      username: null,
       email: 'target@example.com',
       role: 'admin',
     },
@@ -215,22 +215,21 @@ test('đổi tên trả lại email, vai trò của người gọi như trước
   assert.deepEqual(calls[0].data, { username: 'An Mới' });
 });
 
-test('ensureProfile ký thay chính tài khoản, dùng tên tạm khi chưa có username và trả tên của hồ sơ', async () => {
+test('ensureProfile ký thay chính tài khoản; chưa có tên thì tên ban đầu là phần trước @ của email', async () => {
   const { service, calls } = harness({
     'POST http://user:5000/api/user/internal/create-profile': {
-      data: {
-        message: 'User profile is ready.',
-        user: { _id: MEMBER._id, username: 'An đã có hồ sơ' },
-      },
+      data: { message: 'User profile is ready.' },
     },
   });
 
-  assert.equal(
-    await service.ensureProfile({ ...MEMBER, username: '' }),
-    'An đã có hồ sơ',
-  );
+  await service.ensureProfile(MEMBER);
+  await service.ensureProfile(MEMBER, '  Tên Google  ');
+
   assert.equal(calls[0].payload?._id, MEMBER._id);
-  assert.deepEqual(calls[0].data, { username: 'an.nguyen' });
+  assert.deepEqual(
+    calls.map((call) => call.data),
+    [{ username: 'an.nguyen' }, { username: 'Tên Google' }],
+  );
 });
 
 test('ensureProfile và deleteProfile không làm hỏng thao tác chính khi User lỗi', async () => {
@@ -245,7 +244,7 @@ test('ensureProfile và deleteProfile không làm hỏng thao tác chính khi Us
     },
   });
 
-  assert.equal(await service.ensureProfile(MEMBER), 'An');
+  await service.ensureProfile(MEMBER);
   await service.deleteProfile('target', ADMIN);
 
   assert.deepEqual(
@@ -257,7 +256,7 @@ test('ensureProfile và deleteProfile không làm hỏng thao tác chính khi Us
   );
 });
 
-test('directoryById: admin nhận email, vai trò; danh bạ lỗi trả rỗng thay vì ném lỗi', async () => {
+test('directoryById: admin nhận email, vai trò; User lỗi thì lỗi ném ra', async () => {
   const { service } = harness({
     'GET http://user:5000/api/user/user/all': {
       data: { users: [{ _id: MEMBER._id, username: 'An' }] },
@@ -281,7 +280,7 @@ test('directoryById: admin nhận email, vai trò; danh bạ lỗi trả rỗng 
   const broken = harness({
     'GET http://user:5000/api/user/user/all': { status: 503, data: {} },
   });
-  assert.equal((await broken.service.directoryById(MEMBER)).size, 0);
+  await assert.rejects(broken.service.directoryById(MEMBER), { status: 503 });
 });
 
 test('exists: có hồ sơ là true, 404 là false, lỗi khác vẫn ném ra', async () => {

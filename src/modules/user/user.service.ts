@@ -28,8 +28,8 @@ interface Account {
   role: string;
 }
 
-/** Tên tạm khi User chưa có hồ sơ (bước tạo lúc đăng ký lỗi): phần trước @ của email. */
-function fallbackName(email?: string): string {
+/** User bắt buộc có username: tạo bù lúc đăng nhập mà chưa biết tên thì lấy phần trước @ của email. */
+function initialName(email?: string): string {
   return email?.split('@')[0] ?? '';
 }
 
@@ -48,7 +48,11 @@ async function unlessMissing<T>(read: Promise<T>): Promise<T | null> {
   }
 }
 
+/** Theo tên rồi id; người chưa có hồ sơ (username null) xếp cuối. */
 function byName(left: Profile, right: Profile): number {
+  if ((left.username == null) !== (right.username == null)) {
+    return left.username == null ? 1 : -1;
+  }
   const a = `${left.username ?? ''}\0${left._id}`;
   const b = `${right.username ?? ''}\0${right._id}`;
   return a < b ? -1 : a > b ? 1 : 0;
@@ -102,7 +106,7 @@ export class UserService {
       user: {
         ...found?.user,
         _id: caller._id,
-        username: found?.user.username ?? fallbackName(caller.email),
+        username: found?.user.username ?? null,
         email: caller.email,
         role: caller.role,
       },
@@ -127,7 +131,7 @@ export class UserService {
       user: {
         ...found?.user,
         _id: account._id,
-        username: found?.user.username ?? fallbackName(account.email),
+        username: found?.user.username ?? null,
         email: account.email,
         role: account.role,
       },
@@ -150,7 +154,7 @@ export class UserService {
       users: accounts.users
         .map(({ _id, email, role }) => ({
           _id,
-          username: names.get(_id) ?? fallbackName(email),
+          username: names.get(_id) ?? null,
           email,
           role,
         }))
@@ -160,26 +164,11 @@ export class UserService {
 
   /**
    * Danh bạ theo id cho các màn gắn thông tin người (lịch làm, công việc, trò chuyện): người
-   * thường nhận tên, admin nhận thêm email và vai trò. Không ném lỗi: danh bạ lỗi thì màn hình
-   * vẫn có dữ liệu, chỉ thiếu thông tin người.
+   * thường nhận tên, admin nhận thêm email và vai trò. User hoặc Auth lỗi thì lỗi ném ra luôn.
    */
   async directoryById(caller: GatewayUser): Promise<Map<string, Profile>> {
-    try {
-      const { users } = (await this.getAllUsers(caller)) as {
-        users: Profile[];
-      };
-      return new Map(users.map((user) => [String(user._id), user]));
-    } catch (error: unknown) {
-      appLogger.warn(
-        {
-          'event.name': 'user.directory.enrichment.skipped',
-          'error.message':
-            error instanceof Error ? error.message : String(error),
-        },
-        'Không đọc được danh bạ; trả dữ liệu không kèm thông tin người',
-      );
-      return new Map();
-    }
+    const { users } = (await this.getAllUsers(caller)) as { users: Profile[] };
+    return new Map(users.map((user) => [String(user._id), user]));
   }
 
   /** Người dùng có hồ sơ bên User không; lỗi khác 404 vẫn ném ra. */
@@ -200,19 +189,16 @@ export class UserService {
   }
 
   /**
-   * Tạo hồ sơ cho tài khoản nếu User chưa có (ký thay chính tài khoản đó) và trả username hiện
-   * tại; hồ sơ đã có thì giữ nguyên tên. Không bao giờ ném lỗi: thao tác chính ở Auth đã xong,
-   * User lỗi thì trả tên tạm và lần đăng nhập sau sẽ gọi lại.
+   * Tạo hồ sơ cho tài khoản nếu User chưa có, ký thay chính tài khoản đó; hồ sơ đã có thì giữ
+   * nguyên. Không ném lỗi: Auth đã ghi xong, lỗi chỉ ghi log và lần đăng nhập sau sẽ tạo bù.
    */
-  async ensureProfile(account: GatewayUser): Promise<string> {
-    const username = account.username?.trim() || fallbackName(account.email);
+  async ensureProfile(account: GatewayUser, username?: string): Promise<void> {
     try {
-      const result = (await this.user.post(
+      await this.user.post(
         `${USER}/internal/create-profile`,
-        { username },
+        { username: username?.trim() || initialName(account.email) },
         { user: account },
-      )) as { user?: Profile };
-      return result.user?.username?.trim() || username;
+      );
     } catch (error: unknown) {
       appLogger.warn(
         {
@@ -221,9 +207,8 @@ export class UserService {
           'error.message':
             error instanceof Error ? error.message : String(error),
         },
-        'Không tạo được hồ sơ bên User; tên tạm lấy từ email tới lần đăng nhập sau',
+        'Không tạo được hồ sơ bên User; lần đăng nhập sau sẽ tạo bù',
       );
-      return username;
     }
   }
 

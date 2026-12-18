@@ -26,6 +26,11 @@ export interface Session {
   [field: string]: unknown;
 }
 
+/** Đăng nhập Google trả thêm tên Google để đặt tên khi tạo hồ sơ lần đầu. */
+export interface GoogleSession extends Session {
+  googleName?: string;
+}
+
 @Injectable({ scope: Scope.REQUEST })
 export class AuthService {
   private readonly upstream: UpstreamClient;
@@ -65,12 +70,15 @@ export class AuthService {
     return (await this.upstream.post('/api/auth/verify', dto)) as Session;
   }
 
-  async refresh(dto: RefreshTokenDto): Promise<Session> {
-    return (await this.upstream.post('/api/auth/refresh', dto)) as Session;
+  refresh(dto: RefreshTokenDto) {
+    return this.upstream.post('/api/auth/refresh', dto);
   }
 
   async loginWithGoogle(dto: LoginGoogleDto) {
-    return (await this.upstream.post('/api/auth/login-google', dto)) as Session;
+    return (await this.upstream.post(
+      '/api/auth/login-google',
+      dto,
+    )) as GoogleSession;
   }
 
   getMyProfile(user: GatewayUser) {
