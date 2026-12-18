@@ -8,7 +8,6 @@ import type {
   GatewayUser,
   RequestWithContext,
 } from '../../common/interfaces/request-context.interface';
-import { appLogger } from '../../common/logging/logger';
 import { InternalRequestSignatureService } from '../../common/security/internal-request-signature.service';
 import { UserService } from '../user/user.service';
 import type { CreateScheduleRequestDto } from './dto/create-request.dto';
@@ -30,13 +29,8 @@ const WORK_REQUESTS = '/api/workschedule/requests';
 
 type Row = Record<string, unknown>;
 
-interface Employee {
-  _id: string;
-  [field: string]: unknown;
-}
-
 /** Gắn `employee` theo `employee_id` vào `data` (một danh sách hoặc một đơn); không có trong danh bạ thì `null`. */
-function attachEmployees(body: unknown, directory: Map<string, Employee>) {
+function attachEmployees(body: unknown, directory: Map<string, unknown>) {
   const withEmployee = (row: Row) => ({
     ...row,
     employee: directory.get(String(row.employee_id)) ?? null,
@@ -76,32 +70,14 @@ export class WorkscheduleService {
   }
 
   /**
-   * Workschedule chỉ giữ `employee_id`. Danh bạ đọc song song qua UserService: tên từ User, thêm
-   * email và vai trò từ Auth khi người xem là admin.
+   * Workschedule chỉ giữ `employee_id`; danh bạ đọc song song với Workschedule.
    */
   private async withEmployees(read: Promise<unknown>, caller: GatewayUser) {
-    const [body, directory] = await Promise.all([read, this.directory(caller)]);
+    const [body, directory] = await Promise.all([
+      read,
+      this.userService.directoryById(caller),
+    ]);
     return attachEmployees(body, directory);
-  }
-
-  /** Danh bạ lỗi thì màn hình quản lý vẫn có dữ liệu, chỉ thiếu tên nhân viên. */
-  private async directory(caller: GatewayUser): Promise<Map<string, Employee>> {
-    try {
-      const { users } = (await this.userService.getAllUsers(caller)) as {
-        users: Employee[];
-      };
-      return new Map(users.map((user) => [String(user._id), user]));
-    } catch (error: unknown) {
-      appLogger.warn(
-        {
-          'event.name': 'user.directory.enrichment.skipped',
-          'error.message':
-            error instanceof Error ? error.message : String(error),
-        },
-        'Không đọc được danh bạ; trả lịch làm không kèm thông tin nhân viên',
-      );
-      return new Map();
-    }
   }
 
   getPendingRequests(query: QueryParams, user: GatewayUser) {

@@ -25,10 +25,7 @@ const AN = {
 };
 
 /** Fake Workschedule theo `METHOD url`, fake danh bạ thay cho UserService. */
-function harness(
-  routes: Record<string, unknown>,
-  directory: () => Promise<unknown>,
-) {
+function harness(routes: Record<string, unknown>, users: object[]) {
   const steps: string[] = [];
   const httpService = {
     axiosRef: {
@@ -40,9 +37,11 @@ function harness(
     },
   } as unknown as HttpService;
   const userService = {
-    getAllUsers: (caller: GatewayUser) => {
+    directoryById: (caller: GatewayUser) => {
       steps.push(`directory as ${caller._id}`);
-      return directory();
+      return Promise.resolve(
+        new Map(users.map((user) => [(user as { _id: string })._id, user])),
+      );
     },
   } as unknown as UserService;
   const config = new ConfigService({
@@ -72,7 +71,7 @@ test('danh sách quản lý: Gateway gắn employee (tên, email, vai trò) theo
         ],
       },
     },
-    () => Promise.resolve({ users: [AN] }),
+    [AN],
   );
 
   assert.deepEqual(await service.getTodayAttendance(ADMIN), {
@@ -97,7 +96,7 @@ test('chi tiết một đơn: data là một đối tượng cũng được gắ
         data: { _id: 'r1', employee_id: 'an-id', entries: [] },
       },
     },
-    () => Promise.resolve({ users: [AN] }),
+    [AN],
   );
 
   assert.deepEqual(await service.getRequestInfo('r1', ADMIN), {
@@ -106,7 +105,7 @@ test('chi tiết một đơn: data là một đối tượng cũng được gắ
   });
 });
 
-test('danh bạ lỗi thì vẫn trả danh sách, employee là null', async () => {
+test('danh bạ trống (UserService đã bỏ qua lỗi) thì vẫn trả danh sách, employee là null', async () => {
   const { service } = harness(
     {
       'GET http://workschedule:5004/api/workschedule/requests/admin': {
@@ -115,7 +114,7 @@ test('danh bạ lỗi thì vẫn trả danh sách, employee là null', async () 
         data: [{ _id: 'w1', employee_id: 'an-id' }],
       },
     },
-    () => Promise.reject(new Error('User không phản hồi')),
+    [],
   );
 
   assert.deepEqual(await service.getAdminWorkRequests({}, ADMIN), {

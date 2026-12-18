@@ -251,3 +251,43 @@ test('ensureProfile và deleteProfile không làm hỏng thao tác chính khi Us
     ],
   );
 });
+
+test('directoryById: admin nhận email, vai trò; danh bạ lỗi trả rỗng thay vì ném lỗi', async () => {
+  const { service } = harness({
+    'GET http://user:5000/api/user/user/all': {
+      data: { users: [{ _id: MEMBER._id, username: 'An' }] },
+    },
+    'GET http://auth:4000/api/auth/users': {
+      data: {
+        users: [{ _id: MEMBER._id, email: MEMBER.email, role: 'user' }],
+      },
+    },
+  });
+  assert.deepEqual(
+    [...(await service.directoryById(ADMIN)).entries()],
+    [
+      [
+        MEMBER._id,
+        { _id: MEMBER._id, username: 'An', email: MEMBER.email, role: 'user' },
+      ],
+    ],
+  );
+
+  const broken = harness({
+    'GET http://user:5000/api/user/user/all': { status: 503, data: {} },
+  });
+  assert.equal((await broken.service.directoryById(MEMBER)).size, 0);
+});
+
+test('exists: có hồ sơ là true, 404 là false, lỗi khác vẫn ném ra', async () => {
+  const { service } = harness({
+    'GET http://user:5000/api/user/user/an-id': {
+      data: { user: { _id: 'an-id', username: 'An' } },
+    },
+    'GET http://user:5000/api/user/user/down-id': { status: 503, data: {} },
+  });
+
+  assert.equal(await service.exists('an-id', MEMBER), true);
+  assert.equal(await service.exists('missing-id', MEMBER), false);
+  await assert.rejects(service.exists('down-id', MEMBER));
+});

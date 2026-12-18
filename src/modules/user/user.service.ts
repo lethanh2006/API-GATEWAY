@@ -158,6 +158,37 @@ export class UserService {
     };
   }
 
+  /**
+   * Danh bạ theo id cho các màn gắn thông tin người (lịch làm, công việc, trò chuyện): người
+   * thường nhận tên, admin nhận thêm email và vai trò. Không ném lỗi: danh bạ lỗi thì màn hình
+   * vẫn có dữ liệu, chỉ thiếu thông tin người.
+   */
+  async directoryById(caller: GatewayUser): Promise<Map<string, Profile>> {
+    try {
+      const { users } = (await this.getAllUsers(caller)) as {
+        users: Profile[];
+      };
+      return new Map(users.map((user) => [String(user._id), user]));
+    } catch (error: unknown) {
+      appLogger.warn(
+        {
+          'event.name': 'user.directory.enrichment.skipped',
+          'error.message':
+            error instanceof Error ? error.message : String(error),
+        },
+        'Không đọc được danh bạ; trả dữ liệu không kèm thông tin người',
+      );
+      return new Map();
+    }
+  }
+
+  /** Người dùng có hồ sơ bên User không; lỗi khác 404 vẫn ném ra. */
+  async exists(userId: string, caller: GatewayUser): Promise<boolean> {
+    return (
+      (await unlessMissing(this.getPublicProfile(userId, caller))) !== null
+    );
+  }
+
   async updateUser(dto: UpdateUserDto, caller: GatewayUser) {
     const result = (await this.user.post(`${USER}/update/user`, dto, {
       user: caller,
