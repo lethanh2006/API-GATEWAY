@@ -26,8 +26,6 @@ Gateway không có cơ sở dữ liệu. Rate limit nằm trong bộ nhớ từn
 container, sẽ không chia sẻ nếu chạy nhiều instance). Chi phí lớn nhất nó gây cho kho dữ
 liệu là mỗi request có JWT làm Auth đọc `credentials` một lần (cache identity tùy chọn).
 
-Đánh giá đầy đủ và các quyết định đang chờ: [docs/DATA_STORES.md](../docs/DATA_STORES.md).
-
 ## Các prefix được định tuyến
 
 | Prefix | Nghiệp vụ upstream |
