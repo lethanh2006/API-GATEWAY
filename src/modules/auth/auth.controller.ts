@@ -24,6 +24,7 @@ import { Role } from '../../common/enums/role.enum';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import type { AuthenticatedRequest } from '../../common/interfaces/request-context.interface';
+import { UserService } from '../user/user.service';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
@@ -33,19 +34,30 @@ import { VerifyOtpDto } from './dto/verify-otp.dto';
 
 /**
  * Đăng ký, đăng nhập (mật khẩu rồi OTP, hoặc Google), làm mới token và quản lý tài khoản; chuyển
- * tiếp tới Auth. Các route đăng nhập là công khai, `users/*` chỉ ADMIN.
+ * tiếp tới Auth, rồi tạo hoặc xóa hồ sơ (username) bên User. Các route đăng nhập là công khai,
+ * `users/*` chỉ ADMIN.
  */
 @Controller('api/auth')
 @ApiTags('Api Auth')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly userService: UserService,
+  ) {}
 
   @Post('register')
   @Public()
   @ApiOperation({ summary: 'Đăng ký tài khoản mới (PUBLIC)' })
-  register(@Body() body: RegisterDto) {
-    return this.authService.register(body);
+  async register(@Body() body: RegisterDto) {
+    const result = await this.authService.register(body);
+    await this.userService.ensureProfile({
+      _id: result.userId,
+      email: body.email,
+      username: body.username,
+      role: 'user',
+    });
+    return result;
   }
 
   @Post('login')
@@ -64,8 +76,10 @@ export class AuthController {
   @ApiOperation({
     summary: 'Đăng nhập bước 2 — xác thực OTP, nhận token (PUBLIC)',
   })
-  verifyOtp(@Body() body: VerifyOtpDto) {
-    return this.authService.verifyOtp(body);
+  async verifyOtp(@Body() body: VerifyOtpDto) {
+    const session = await this.authService.verifyOtp(body);
+    await this.userService.ensureProfile(session.user);
+    return session;
   }
 
   @Post('refresh')
@@ -80,8 +94,10 @@ export class AuthController {
   @Public()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Đăng nhập bằng Google (PUBLIC)' })
-  loginWithGoogle(@Body() body: LoginGoogleDto) {
-    return this.authService.loginWithGoogle(body);
+  async loginWithGoogle(@Body() body: LoginGoogleDto) {
+    const session = await this.authService.loginWithGoogle(body);
+    await this.userService.ensureProfile(session.user);
+    return session;
   }
 
   @Get('me')
@@ -104,8 +120,10 @@ export class AuthController {
   @Delete('me')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Xóa tài khoản của bản thân (USER)' })
-  deleteMyAccount(@Req() req: AuthenticatedRequest) {
-    return this.authService.deleteMyAccount(req.user);
+  async deleteMyAccount(@Req() req: AuthenticatedRequest) {
+    const result = await this.authService.deleteMyAccount(req.user);
+    await this.userService.deleteProfile(req.user._id, req.user);
+    return result;
   }
 
   @Get('users/:userId')
@@ -125,11 +143,13 @@ export class AuthController {
   @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'Xóa tài khoản của user bất kỳ (ADMIN)' })
   @ApiParam({ name: 'userId', example: '1' })
-  deleteUserByAdmin(
+  async deleteUserByAdmin(
     @Param('userId') userId: string,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.authService.deleteUserByAdmin(userId, req.user);
+    const result = await this.authService.deleteUserByAdmin(userId, req.user);
+    await this.userService.deleteProfile(userId, req.user);
+    return result;
   }
 
   @Patch('users/:userId/role')

@@ -8,5 +8,6 @@ import { UserService } from './user.service';
   imports: [UpstreamHttpModule],
   controllers: [UserController],
   providers: [UserService],
+  exports: [UserService],
 })
 export class UserModule {}

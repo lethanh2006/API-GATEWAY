@@ -15,6 +15,17 @@ import type { RegisterDto } from './dto/register.dto';
 import type { LoginGoogleDto, UpdateEmailDto } from './dto/update-email.dto';
 import type { VerifyOtpDto } from './dto/verify-otp.dto';
 
+export interface Registered {
+  message: string;
+  userId: string;
+}
+
+/** Phiên đăng nhập Auth trả về; `user` là danh tính ghi trong access token. */
+export interface Session {
+  user: GatewayUser;
+  [field: string]: unknown;
+}
+
 @Injectable({ scope: Scope.REQUEST })
 export class AuthService {
   private readonly upstream: UpstreamClient;
@@ -38,24 +49,28 @@ export class AuthService {
     });
   }
 
-  register(dto: RegisterDto) {
-    return this.upstream.post('/api/auth/register', dto);
+  /** Auth chỉ giữ email và mật khẩu; username đi sang User (xem AuthController.register). */
+  async register({ email, password }: RegisterDto) {
+    return (await this.upstream.post('/api/auth/register', {
+      email,
+      password,
+    })) as Registered;
   }
 
   login(dto: LoginDto) {
     return this.upstream.post('/api/auth/login', dto);
   }
 
-  verifyOtp(dto: VerifyOtpDto) {
-    return this.upstream.post('/api/auth/verify', dto);
+  async verifyOtp(dto: VerifyOtpDto) {
+    return (await this.upstream.post('/api/auth/verify', dto)) as Session;
   }
 
   refresh(dto: RefreshTokenDto) {
     return this.upstream.post('/api/auth/refresh', dto);
   }
 
-  loginWithGoogle(dto: LoginGoogleDto) {
-    return this.upstream.post('/api/auth/login-google', dto);
+  async loginWithGoogle(dto: LoginGoogleDto) {
+    return (await this.upstream.post('/api/auth/login-google', dto)) as Session;
   }
 
   getMyProfile(user: GatewayUser) {

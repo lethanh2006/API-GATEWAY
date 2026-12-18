@@ -25,8 +25,8 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { UserService } from './user.service';
 
 /**
- * Hồ sơ người dùng: `me` và `admin/:userId` gộp dữ liệu Auth với User, các route còn lại chuyển
- * tiếp tới User.
+ * Hồ sơ người dùng: `me`, `update/user`, `admin/:userId` và danh bạ `user/all` (khi người gọi là
+ * ADMIN) ghép username của User với email, vai trò của Auth; `:userId` chuyển tiếp tới User.
  */
 @Controller('api/user')
 @ApiTags('Api User')
