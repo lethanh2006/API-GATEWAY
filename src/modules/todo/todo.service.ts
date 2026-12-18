@@ -1,5 +1,5 @@
 import { HttpService } from '@nestjs/axios';
-import { Inject, Injectable, Scope } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Scope } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { REQUEST } from '@nestjs/core';
 
@@ -9,10 +9,30 @@ import type {
   RequestWithContext,
 } from '../../common/interfaces/request-context.interface';
 import { InternalRequestSignatureService } from '../../common/security/internal-request-signature.service';
+import { UserService } from '../user/user.service';
 import type { CreateTaskDto } from './dto/create-task.dto';
 import type { MyTaskQueryDto, TaskQueryDto } from './dto/task-query.dto';
 import type { UpcomingDeadlineQueryDto } from './dto/upcoming-deadline-query.dto';
 import type { UpdateTaskDto } from './dto/update-task.dto';
+
+type Row = Record<string, unknown>;
+
+/** Thay id `createdBy`/`assignedTo` bằng thông tin người trong danh bạ; không có thì giữ nguyên id. */
+function attachPeople(body: unknown, directory: Map<string, unknown>) {
+  const withPeople = (task: Row) => ({
+    ...task,
+    createdBy: directory.get(String(task.createdBy)) ?? task.createdBy,
+    assignedTo: directory.get(String(task.assignedTo)) ?? task.assignedTo,
+  });
+  const { tasks, task } = (body ?? {}) as { tasks?: unknown; task?: unknown };
+  if (Array.isArray(tasks)) {
+    return { ...(body as Row), tasks: (tasks as Row[]).map(withPeople) };
+  }
+  if (task && typeof task === 'object') {
+    return { ...(body as Row), task: withPeople(task as Row) };
+  }
+  return body;
+}
 
 @Injectable({ scope: Scope.REQUEST })
 export class TodoService {
@@ -23,6 +43,7 @@ export class TodoService {
     configService: ConfigService,
     @Inject(REQUEST) request: RequestWithContext,
     signatureService: InternalRequestSignatureService,
+    private readonly userService: UserService,
   ) {
     this.upstream = new UpstreamClient({
       httpService,
@@ -37,6 +58,24 @@ export class TodoService {
     });
   }
 
+  /** Todo chỉ giữ id người tạo và người được giao; danh bạ đọc song song với Todo. */
+  private async withPeople(read: Promise<unknown>, caller: GatewayUser) {
+    const [body, directory] = await Promise.all([
+      read,
+      this.userService.directoryById(caller),
+    ]);
+    return attachPeople(body, directory);
+  }
+
+  /** Todo không gọi User nên Gateway kiểm tra người được giao trước khi ghi. */
+  private async assertAssignee(userId: string, caller: GatewayUser) {
+    if (!(await this.userService.exists(userId, caller))) {
+      throw new BadRequestException({
+        message: 'Người dùng được giao không tồn tại',
+      });
+    }
+  }
+
   getMyTasks(query: MyTaskQueryDto, user: GatewayUser) {
     return this.upstream.get('/api/todo/my-tasks', { params: query, user });
   }
@@ -49,11 +88,13 @@ export class TodoService {
     );
   }
 
-  createTask(dto: CreateTaskDto, user: GatewayUser) {
+  async createTask(dto: CreateTaskDto, user: GatewayUser) {
+    if (dto.assignedTo) await this.assertAssignee(dto.assignedTo, user);
     return this.upstream.post('/api/todo', dto, { user });
   }
 
-  assignTask(id: string, assignedTo: string, user: GatewayUser) {
+  async assignTask(id: string, assignedTo: string, user: GatewayUser) {
+    await this.assertAssignee(assignedTo, user);
     return this.upstream.patch(
       `/api/todo/${encodeURIComponent(id)}/assign`,
       { assignedTo },
@@ -76,11 +117,17 @@ export class TodoService {
   }
 
   getAllTasks(query: TaskQueryDto, user: GatewayUser) {
-    return this.upstream.get('/api/todo', { params: query, user });
+    return this.withPeople(
+      this.upstream.get('/api/todo', { params: query, user }),
+      user,
+    );
   }
 
   getTaskById(id: string, user: GatewayUser) {
-    return this.upstream.get(`/api/todo/${encodeURIComponent(id)}`, { user });
+    return this.withPeople(
+      this.upstream.get(`/api/todo/${encodeURIComponent(id)}`, { user }),
+      user,
+    );
   }
 
   updateTaskDeadline(id: string, deadline: string, user: GatewayUser) {
@@ -100,14 +147,17 @@ export class TodoService {
   }
 
   getOverdue(user: GatewayUser) {
-    return this.upstream.get('/api/todo/overdue', { user });
+    return this.withPeople(
+      this.upstream.get('/api/todo/overdue', { user }),
+      user,
+    );
   }
 
   getUpcomingDeadline(query: UpcomingDeadlineQueryDto, user: GatewayUser) {
-    return this.upstream.get('/api/todo/upcoming-deadline', {
-      params: query,
+    return this.withPeople(
+      this.upstream.get('/api/todo/upcoming-deadline', { params: query, user }),
       user,
-    });
+    );
   }
 
   deleteTask(id: string, user: GatewayUser) {

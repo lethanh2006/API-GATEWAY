@@ -7,6 +7,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { InternalRequestSignatureService } from '../../common/security/internal-request-signature.service';
 import type { RequestWithContext } from '../../common/interfaces/request-context.interface';
+import type { UserService } from '../user/user.service';
 import { MyTaskQueryDto, type TaskQueryDto } from './dto/task-query.dto';
 import { UpdateTaskDeadlineDto } from './dto/update-task-deadline.dto';
 import { UpdateTaskPriorityDto } from './dto/update-task-priority.dto';
@@ -59,6 +60,10 @@ function createHarness() {
       };
     },
   } as unknown as InternalRequestSignatureService;
+  const userService = {
+    directoryById: () => Promise.resolve(new Map()),
+    exists: () => Promise.resolve(true),
+  } as unknown as UserService;
 
   return {
     requestCalls,
@@ -67,6 +72,7 @@ function createHarness() {
       configService,
       request,
       signatureService,
+      userService,
     ),
     signatureCalls,
   };
