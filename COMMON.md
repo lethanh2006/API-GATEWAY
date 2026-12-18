@@ -27,10 +27,12 @@ Module nhiều tài nguyên tách controller theo tài nguyên, cùng prefix v�
 một service. Route, guard, role và Swagger không đổi khi tách.
 
 Dữ liệu của nhiều service được ghép ở Gateway, không chép sang nhau:
-`modules/user/user.service.ts` ghép username (User) với email, vai trò (Auth), và
-`WorkscheduleService` gắn `employee` vào các danh sách quản lý (chờ duyệt, tất cả,
-chi tiết đơn, chấm công hôm nay, báo cáo, đơn từ) bằng danh bạ của `UserService`,
-đọc song song với Workschedule. Danh bạ lỗi thì `employee` là `null`.
+`modules/user/user.service.ts` ghép username (User) với email, vai trò (Auth). Service
+nào chỉ lưu id người dùng thì Gateway đọc service đó song song với danh bạ của
+`UserService.directoryById`, giữ nguyên id và thêm người vào một trường riêng (`null`
+khi chưa có hồ sơ): `employee` ở các danh sách quản lý của Workschedule, `creator` và
+`assignee` ở Todo, `partner` ở Chat. User hoặc Auth lỗi thì request lỗi (503), không trả
+dữ liệu thiếu người.
 
 `config/` chứa kiểm tra cấu hình; `decorators/` chứa metadata route; `enums/`
 chứa role; `interfaces/` chỉ chứa kiểu request. Các thư mục chỉ xuất hiện khi có
