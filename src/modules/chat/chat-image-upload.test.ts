@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BadRequestException } from '@nestjs/common';
 
+import { AppException } from '../../common/errors/app.exception';
 import {
-  CHAT_IMAGE_MIME_ERROR,
   filterSupportedChatImage,
   isSupportedChatImageMimeType,
 } from './chat-image-upload';
@@ -46,7 +45,8 @@ test('từ chối các định dạng image khác trước khi chuyển tiếp',
     });
 
     assert.equal(accepted, false);
-    assert.ok(receivedError instanceof BadRequestException);
-    assert.equal(receivedError.message, CHAT_IMAGE_MIME_ERROR);
+    assert.ok(receivedError instanceof AppException);
+    assert.equal(receivedError.code, 'IMAGE_TYPE_UNSUPPORTED');
+    assert.equal(receivedError.getStatus(), 400);
   }
 });

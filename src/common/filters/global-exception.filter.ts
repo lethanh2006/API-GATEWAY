@@ -13,6 +13,7 @@ import {
 } from '@nrapp/observability';
 import type { ValidationError } from 'class-validator';
 
+import { AppException } from '../errors/app.exception';
 import { UpstreamHttpException } from '../http/upstream-error';
 import type { RequestWithContext } from '../interfaces/request-context.interface';
 import { StructuredLoggerService } from '../logging/logger';
@@ -82,7 +83,12 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     );
 
     if (result.classification.expected) {
-      if (result.statusCode === 404) {
+      // 404 của router Nest mang đường dẫn thô ("Cannot GET /..."), có thể lộ dữ liệu trong URL.
+      if (
+        result.statusCode === 404 &&
+        !(exception instanceof AppException) &&
+        !(exception instanceof UpstreamHttpException)
+      ) {
         result.body.message = 'Không tìm thấy tài nguyên';
       }
       const responseCode = String(

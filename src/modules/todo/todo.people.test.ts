@@ -110,7 +110,7 @@ test('tạo và giao việc: người được giao không có hồ sơ thì 400
 
   await assert.rejects(
     service.createTask({ title: 'Kiểm kho', assignedTo: 'gone-id' }, MANAGER),
-    { status: 400, message: 'Người dùng được giao không tồn tại' },
+    { status: 400, code: 'TASK_ASSIGNEE_NOT_FOUND' },
   );
   await assert.rejects(service.assignTask('t1', 'gone-id', MANAGER), {
     status: 400,

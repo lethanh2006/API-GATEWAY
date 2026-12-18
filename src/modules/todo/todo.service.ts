@@ -1,8 +1,9 @@
 import { HttpService } from '@nestjs/axios';
-import { BadRequestException, Inject, Injectable, Scope } from '@nestjs/common';
+import { Inject, Injectable, Scope } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { REQUEST } from '@nestjs/core';
 
+import { AppException } from '../../common/errors/app.exception';
 import { UpstreamClient } from '../../common/http/upstream-client';
 import type {
   GatewayUser,
@@ -72,9 +73,7 @@ export class TodoService {
   /** Todo không gọi User nên Gateway kiểm tra người được giao trước khi ghi. */
   private async assertAssignee(userId: string, caller: GatewayUser) {
     if (!(await this.userService.exists(userId, caller))) {
-      throw new BadRequestException({
-        message: 'Người dùng được giao không tồn tại',
-      });
+      throw new AppException('TASK_ASSIGNEE_NOT_FOUND');
     }
   }
 

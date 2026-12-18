@@ -1,10 +1,11 @@
 import { HttpService } from '@nestjs/axios';
-import { Inject, Injectable, NotFoundException, Scope } from '@nestjs/common';
+import { Inject, Injectable, Scope } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { REQUEST } from '@nestjs/core';
 import FormData from 'form-data';
 import { firstValueFrom } from 'rxjs';
 
+import { AppException } from '../../common/errors/app.exception';
 import { UpstreamClient } from '../../common/http/upstream-client';
 import { throwUpstreamError } from '../../common/http/upstream-error';
 import type {
@@ -80,9 +81,7 @@ export class ChatService {
     user: GatewayUser,
   ): Promise<ProxiedChatResponse> {
     if (!(await this.userService.exists(dto.otherUserId, user))) {
-      throw new NotFoundException({
-        message: 'Không tìm thấy người dùng để tạo cuộc trò chuyện',
-      });
+      throw new AppException('CHAT_PARTNER_NOT_FOUND');
     }
     const response = await this.upstream.send('POST', '/api/chat/chat/new', {
       data: dto,

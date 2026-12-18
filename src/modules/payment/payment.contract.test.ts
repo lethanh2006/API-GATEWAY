@@ -94,10 +94,10 @@ test('không tạo link cho đơn đã trả hoặc đã hủy', async () => {
       ...order,
     });
 
-    await assert.rejects(
-      service.createPayosLink(ORDER_ID, USER),
-      ConflictException,
-    );
+    await assert.rejects(service.createPayosLink(ORDER_ID, USER), {
+      status: 409,
+      code: 'ORDER_NOT_PAYABLE',
+    });
     assert.equal(requests.length, 1);
   }
 });

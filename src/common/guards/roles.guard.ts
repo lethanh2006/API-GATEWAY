@@ -1,14 +1,9 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  HttpException,
-  HttpStatus,
-  Injectable,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { Role } from '../enums/role.enum';
+import { AppException } from '../errors/app.exception';
 import type { GatewayUser } from '../interfaces/request-context.interface';
 
 @Injectable()
@@ -31,13 +26,7 @@ export class RolesGuard implements CanActivate {
       .getRequest<{ user?: GatewayUser }>();
 
     if (!user) {
-      throw new HttpException(
-        {
-          status: HttpStatus.UNAUTHORIZED,
-          error: 'Bạn chưa đăng nhập',
-        },
-        HttpStatus.UNAUTHORIZED,
-      );
+      throw new AppException('AUTH_REQUIRED');
     }
 
     const hasRole = requiredRoles.some(
@@ -46,13 +35,7 @@ export class RolesGuard implements CanActivate {
     );
 
     if (!hasRole) {
-      throw new HttpException(
-        {
-          status: HttpStatus.FORBIDDEN,
-          error: `Bạn không có quyền. Yêu cầu: ${requiredRoles.join(', ')}`,
-        },
-        HttpStatus.FORBIDDEN,
-      );
+      throw new AppException('ROLE_FORBIDDEN');
     }
 
     return true;

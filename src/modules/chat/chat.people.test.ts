@@ -103,6 +103,7 @@ test('tạo chat: người kia không có hồ sơ thì 404 và không gọi Cha
 
   await assert.rejects(service.createChat({ otherUserId: 'gone-id' }, ME), {
     status: 404,
+    code: 'CHAT_PARTNER_NOT_FOUND',
   });
   assert.deepEqual(await service.createChat({ otherUserId: 'an-id' }, ME), {
     statusCode: 201,

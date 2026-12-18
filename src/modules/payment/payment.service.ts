@@ -1,14 +1,9 @@
 import { HttpService } from '@nestjs/axios';
-import {
-  BadGatewayException,
-  ConflictException,
-  Inject,
-  Injectable,
-  Scope,
-} from '@nestjs/common';
+import { BadGatewayException, Inject, Injectable, Scope } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { REQUEST } from '@nestjs/core';
 
+import { AppException } from '../../common/errors/app.exception';
 import { UpstreamClient } from '../../common/http/upstream-client';
 import type {
   GatewayUser,
@@ -86,7 +81,7 @@ export class PaymentService {
       throw new BadGatewayException('Dịch vụ căn tin trả về đơn không hợp lệ');
     }
     if (order.status !== 'CREATED' || order.paymentStatus !== 'PENDING') {
-      throw new ConflictException('Đơn hàng không còn chờ thanh toán');
+      throw new AppException('ORDER_NOT_PAYABLE');
     }
 
     const amount = order.finalAmount as number;

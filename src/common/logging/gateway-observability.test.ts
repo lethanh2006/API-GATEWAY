@@ -4,6 +4,8 @@ import test from 'node:test';
 import { HttpException, InternalServerErrorException } from '@nestjs/common';
 import { getLogContext } from '@nrapp/observability';
 
+import { AppException } from '../errors/app.exception';
+import { ERRORS } from '../errors/error-codes';
 import { GlobalExceptionFilter } from '../filters/global-exception.filter';
 import {
   createUpstreamErrorPayload,
@@ -250,6 +252,23 @@ test('404 không trả raw path và chỉ log route unmatched', () => {
     JSON.stringify({ events, body: response.body }),
     /private-user-slug/,
   );
+});
+
+test('404 nghiệp vụ giữ mã và thông báo của nó', () => {
+  const request = fakeRequest({ requestContext: { requestId: 'req-404b' } });
+  const response = new FakeResponse();
+
+  createFilter(fakeLogger([])).catch(
+    new AppException('CHAT_PARTNER_NOT_FOUND'),
+    filterHost(request, response),
+  );
+
+  assert.deepEqual(response.body, {
+    statusCode: 404,
+    code: 'CHAT_PARTNER_NOT_FOUND',
+    message: ERRORS.CHAT_PARTNER_NOT_FOUND.message,
+    requestId: 'req-404b',
+  });
 });
 
 test('rate limit 429 đi qua cùng terminal logging contract', () => {
