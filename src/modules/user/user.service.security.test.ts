@@ -215,15 +215,20 @@ test('đổi tên trả lại email, vai trò của người gọi như trước
   assert.deepEqual(calls[0].data, { username: 'An Mới' });
 });
 
-test('ensureProfile ký thay chính tài khoản, dùng tên tạm khi chưa có username', async () => {
+test('ensureProfile ký thay chính tài khoản, dùng tên tạm khi chưa có username và trả tên của hồ sơ', async () => {
   const { service, calls } = harness({
     'POST http://user:5000/api/user/internal/create-profile': {
-      data: { message: 'User profile is ready.' },
+      data: {
+        message: 'User profile is ready.',
+        user: { _id: MEMBER._id, username: 'An đã có hồ sơ' },
+      },
     },
   });
 
-  await service.ensureProfile({ ...MEMBER, username: '' });
-
+  assert.equal(
+    await service.ensureProfile({ ...MEMBER, username: '' }),
+    'An đã có hồ sơ',
+  );
   assert.equal(calls[0].payload?._id, MEMBER._id);
   assert.deepEqual(calls[0].data, { username: 'an.nguyen' });
 });
@@ -240,7 +245,7 @@ test('ensureProfile và deleteProfile không làm hỏng thao tác chính khi Us
     },
   });
 
-  await service.ensureProfile(MEMBER);
+  assert.equal(await service.ensureProfile(MEMBER), 'An');
   await service.deleteProfile('target', ADMIN);
 
   assert.deepEqual(

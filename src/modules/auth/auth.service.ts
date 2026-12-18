@@ -65,8 +65,8 @@ export class AuthService {
     return (await this.upstream.post('/api/auth/verify', dto)) as Session;
   }
 
-  refresh(dto: RefreshTokenDto) {
-    return this.upstream.post('/api/auth/refresh', dto);
+  async refresh(dto: RefreshTokenDto): Promise<Session> {
+    return (await this.upstream.post('/api/auth/refresh', dto)) as Session;
   }
 
   async loginWithGoogle(dto: LoginGoogleDto) {

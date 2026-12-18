@@ -18,7 +18,7 @@ function harness(auth: Partial<Record<keyof AuthService, unknown>>) {
   const userService = {
     ensureProfile: (account: GatewayUser) => {
       steps.push(`ensure ${account._id} ${account.username}`);
-      return Promise.resolve();
+      return Promise.resolve('Tên trong User');
     },
     deleteProfile: (userId: string, caller: GatewayUser) => {
       steps.push(`delete ${userId} by ${caller._id}`);
@@ -67,19 +67,40 @@ test('đăng ký lỗi ở Auth thì không tạo hồ sơ', async () => {
   assert.deepEqual(steps, []);
 });
 
-test('đăng nhập bằng OTP hoặc Google bảo đảm có hồ sơ cho tài khoản trong phiên', async () => {
-  const session: Session = { token: 't', user: MEMBER };
+test('đăng nhập OTP, Google và làm mới token: bảo đảm có hồ sơ và điền username từ User vào phiên', async () => {
+  // Auth không còn đặt username vào phiên; Google chỉ gửi kèm tên Google để tạo hồ sơ lần đầu.
+  const fromAuth: Session = {
+    token: 't',
+    user: { _id: MEMBER._id, email: MEMBER.email, role: 'user' },
+  };
+  const fromGoogle: Session = {
+    token: 't',
+    user: { ...fromAuth.user, username: 'Tên Google' },
+  };
   const { controller, steps } = harness({
-    verifyOtp: () => Promise.resolve(session),
-    loginWithGoogle: () => Promise.resolve(session),
+    verifyOtp: () => Promise.resolve(fromAuth),
+    loginWithGoogle: () => Promise.resolve(fromGoogle),
+    refresh: () => Promise.resolve(fromAuth),
   });
+  const expected = {
+    token: 't',
+    user: { ...fromAuth.user, username: 'Tên trong User' },
+  };
 
-  assert.equal(
+  assert.deepEqual(
     await controller.verifyOtp({ email: MEMBER.email!, otp: '123456' }),
-    session,
+    expected,
   );
-  assert.equal(await controller.loginWithGoogle({ token: 'google' }), session);
-  assert.deepEqual(steps, ['ensure member-id An', 'ensure member-id An']);
+  assert.deepEqual(
+    await controller.loginWithGoogle({ token: 'google' }),
+    expected,
+  );
+  assert.deepEqual(await controller.refresh({ refreshToken: 'r' }), expected);
+  assert.deepEqual(steps, [
+    'ensure member-id undefined',
+    'ensure member-id Tên Google',
+    'ensure member-id undefined',
+  ]);
 });
 
 test('xóa tài khoản ở Auth rồi mới xóa hồ sơ; Auth lỗi thì giữ hồ sơ', async () => {

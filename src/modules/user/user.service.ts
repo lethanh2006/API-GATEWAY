@@ -200,17 +200,19 @@ export class UserService {
   }
 
   /**
-   * Tạo hồ sơ cho tài khoản nếu User chưa có, ký thay chính tài khoản đó. Không bao giờ ném lỗi:
-   * thao tác chính ở Auth đã xong, và lần đăng nhập sau sẽ gọi lại.
+   * Tạo hồ sơ cho tài khoản nếu User chưa có (ký thay chính tài khoản đó) và trả username hiện
+   * tại; hồ sơ đã có thì giữ nguyên tên. Không bao giờ ném lỗi: thao tác chính ở Auth đã xong,
+   * User lỗi thì trả tên tạm và lần đăng nhập sau sẽ gọi lại.
    */
-  async ensureProfile(account: GatewayUser): Promise<void> {
+  async ensureProfile(account: GatewayUser): Promise<string> {
     const username = account.username?.trim() || fallbackName(account.email);
     try {
-      await this.user.post(
+      const result = (await this.user.post(
         `${USER}/internal/create-profile`,
         { username },
         { user: account },
-      );
+      )) as { user?: Profile };
+      return result.user?.username?.trim() || username;
     } catch (error: unknown) {
       appLogger.warn(
         {
@@ -221,6 +223,7 @@ export class UserService {
         },
         'Không tạo được hồ sơ bên User; tên tạm lấy từ email tới lần đăng nhập sau',
       );
+      return username;
     }
   }
 

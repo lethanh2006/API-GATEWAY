@@ -25,7 +25,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import type { AuthenticatedRequest } from '../../common/interfaces/request-context.interface';
 import { UserService } from '../user/user.service';
-import { AuthService } from './auth.service';
+import { AuthService, type Session } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -77,17 +77,15 @@ export class AuthController {
     summary: 'Đăng nhập bước 2 — xác thực OTP, nhận token (PUBLIC)',
   })
   async verifyOtp(@Body() body: VerifyOtpDto) {
-    const session = await this.authService.verifyOtp(body);
-    await this.userService.ensureProfile(session.user);
-    return session;
+    return this.withUsername(await this.authService.verifyOtp(body));
   }
 
   @Post('refresh')
   @Public()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Làm mới Access Token (PUBLIC)' })
-  refresh(@Body() body: RefreshTokenDto) {
-    return this.authService.refresh(body);
+  async refresh(@Body() body: RefreshTokenDto) {
+    return this.withUsername(await this.authService.refresh(body));
   }
 
   @Post('login-google')
@@ -95,9 +93,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Đăng nhập bằng Google (PUBLIC)' })
   async loginWithGoogle(@Body() body: LoginGoogleDto) {
-    const session = await this.authService.loginWithGoogle(body);
-    await this.userService.ensureProfile(session.user);
-    return session;
+    return this.withUsername(await this.authService.loginWithGoogle(body));
   }
 
   @Get('me')
@@ -163,5 +159,14 @@ export class AuthController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.authService.updateUserRole(userId, body.role, req.user);
+  }
+
+  /**
+   * Auth không giữ username: lấy từ hồ sơ User (tạo nếu chưa có, lần đầu dùng tên Google hoặc
+   * phần trước @ của email) rồi điền vào phiên trả cho FE.
+   */
+  private async withUsername(session: Session): Promise<Session> {
+    const username = await this.userService.ensureProfile(session.user);
+    return { ...session, user: { ...session.user, username } };
   }
 }
