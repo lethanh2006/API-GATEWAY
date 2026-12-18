@@ -1,5 +1,5 @@
 import { HttpService } from '@nestjs/axios';
-import { Inject, Injectable, Scope } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, Scope } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { REQUEST } from '@nestjs/core';
 import FormData from 'form-data';
@@ -12,6 +12,7 @@ import type {
   RequestWithContext,
 } from '../../common/interfaces/request-context.interface';
 import { InternalRequestSignatureService } from '../../common/security/internal-request-signature.service';
+import { UserService } from '../user/user.service';
 import type { CreateChatDto } from './dto/create-chat.dto';
 import type { SendMessageDto } from './dto/send-message.dto';
 
@@ -31,6 +32,24 @@ export interface ProxiedChatResponse {
   body: unknown;
 }
 
+interface ChatListItem {
+  chat: { users?: unknown[]; [field: string]: unknown };
+}
+
+/**
+ * Hồ sơ người còn lại theo dạng FE đang đọc: `{ user: hồ sơ }`; không có trong danh bạ thì hồ
+ * sơ tạm (danh sách viết `Unknown User`, lịch sử tin viết `unknown User`, giữ như Chat trả trước đây).
+ */
+function partnerProfile(
+  partnerId: string | undefined,
+  directory: Map<string, unknown>,
+  fallbackName: string,
+) {
+  const profile =
+    partnerId === undefined ? undefined : directory.get(partnerId);
+  return profile ? { user: profile } : { _id: partnerId, name: fallbackName };
+}
+
 @Injectable({ scope: Scope.REQUEST })
 export class ChatService {
   private readonly baseUrl: string;
@@ -41,6 +60,7 @@ export class ChatService {
     configService: ConfigService,
     @Inject(REQUEST) request: RequestWithContext,
     signatureService: InternalRequestSignatureService,
+    private readonly userService: UserService,
   ) {
     this.baseUrl = configService.get<string>(
       'CHAT_SERVICE_URL',
@@ -56,11 +76,19 @@ export class ChatService {
     });
   }
 
-  /** Giữ nguyên status code của upstream vì tạo chat trả 201 hoặc 200. */
+  /**
+   * Giữ nguyên status code của upstream vì tạo chat trả 201 hoặc 200. Chat không gọi User nên
+   * Gateway kiểm tra người còn lại có hồ sơ trước khi tạo.
+   */
   async createChat(
     dto: CreateChatDto,
     user: GatewayUser,
   ): Promise<ProxiedChatResponse> {
+    if (!(await this.userService.exists(dto.otherUserId, user))) {
+      throw new NotFoundException({
+        message: 'Không tìm thấy người dùng để tạo cuộc trò chuyện',
+      });
+    }
     const response = await this.upstream.send('POST', '/api/chat/chat/new', {
       data: dto,
       user,
@@ -68,8 +96,27 @@ export class ChatService {
     return { statusCode: response.status, body: response.data };
   }
 
-  getAllChats(user: GatewayUser) {
-    return this.upstream.get('/api/chat/chat/all', { user });
+  /** Chat chỉ trả cuộc trò chuyện; người còn lại lấy từ `chat.users`, danh bạ đọc song song. */
+  async getAllChats(user: GatewayUser) {
+    const [body, directory] = await Promise.all([
+      this.upstream.get('/api/chat/chat/all', { user }) as Promise<{
+        chats: ChatListItem[];
+      }>,
+      this.userService.directoryById(user),
+    ]);
+    return {
+      ...body,
+      chats: body.chats.map(({ chat, ...rest }) => {
+        const partnerId = chat.users
+          ?.map(String)
+          .find((id) => id !== String(user._id));
+        return {
+          ...rest,
+          user: partnerProfile(partnerId, directory, 'Unknown User'),
+          chat,
+        };
+      }),
+    };
   }
 
   async sendMessage(
@@ -106,10 +153,18 @@ export class ChatService {
     }
   }
 
-  getMessages(chatId: string, user: GatewayUser) {
-    return this.upstream.get(
-      `/api/chat/message/${encodeURIComponent(chatId)}`,
-      { user },
-    );
+  /** Chat trả `partnerId`; Gateway thay bằng `user` là hồ sơ người còn lại. */
+  async getMessages(chatId: string, user: GatewayUser) {
+    const [body, directory] = await Promise.all([
+      this.upstream.get(`/api/chat/message/${encodeURIComponent(chatId)}`, {
+        user,
+      }) as Promise<{ partnerId?: string; [field: string]: unknown }>,
+      this.userService.directoryById(user),
+    ]);
+    const { partnerId, ...rest } = body;
+    return {
+      ...rest,
+      user: partnerProfile(partnerId, directory, 'unknown User'),
+    };
   }
 }
