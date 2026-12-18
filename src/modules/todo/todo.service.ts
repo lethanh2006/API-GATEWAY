@@ -17,12 +17,14 @@ import type { UpdateTaskDto } from './dto/update-task.dto';
 
 type Row = Record<string, unknown>;
 
-/** Thay id `createdBy`/`assignedTo` bằng thông tin người trong danh bạ; không có thì giữ nguyên id. */
+/** Giữ id `createdBy`/`assignedTo`, thêm `creator`/`assignee` lấy từ danh bạ (null khi không có hồ sơ). */
 function attachPeople(body: unknown, directory: Map<string, unknown>) {
+  const person = (id: unknown) =>
+    id == null ? null : (directory.get(String(id)) ?? null);
   const withPeople = (task: Row) => ({
     ...task,
-    createdBy: directory.get(String(task.createdBy)) ?? task.createdBy,
-    assignedTo: directory.get(String(task.assignedTo)) ?? task.assignedTo,
+    creator: person(task.createdBy),
+    assignee: person(task.assignedTo),
   });
   const { tasks, task } = (body ?? {}) as { tasks?: unknown; task?: unknown };
   if (Array.isArray(tasks)) {

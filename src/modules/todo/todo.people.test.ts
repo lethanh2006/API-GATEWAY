@@ -61,7 +61,7 @@ function harness(routes: Record<string, unknown>, existing: string[] = []) {
   return { service, steps };
 }
 
-test('danh sách và chi tiết: thay id người tạo, người được giao bằng thông tin trong danh bạ', async () => {
+test('danh sách và chi tiết: giữ id, thêm creator và assignee từ danh bạ (null khi không có hồ sơ)', async () => {
   const { service } = harness({
     'GET http://todo:5003/api/todo': {
       tasks: [
@@ -77,13 +77,31 @@ test('danh sách và chi tiết: thay id người tạo, người được giao 
 
   assert.deepEqual(await service.getAllTasks({ page: 1, limit: 20 }, MANAGER), {
     tasks: [
-      { _id: 't1', createdBy: BOSS, assignedTo: AN },
-      { _id: 't2', createdBy: BOSS, assignedTo: 'gone-id' },
+      {
+        _id: 't1',
+        createdBy: 'manager-id',
+        assignedTo: 'an-id',
+        creator: BOSS,
+        assignee: AN,
+      },
+      {
+        _id: 't2',
+        createdBy: 'manager-id',
+        assignedTo: 'gone-id',
+        creator: BOSS,
+        assignee: null,
+      },
     ],
     pagination: { page: 1, limit: 20, total: 2, totalPages: 1 },
   });
   assert.deepEqual(await service.getTaskById('t1', MANAGER), {
-    task: { _id: 't1', createdBy: BOSS, assignedTo: AN },
+    task: {
+      _id: 't1',
+      createdBy: 'manager-id',
+      assignedTo: 'an-id',
+      creator: BOSS,
+      assignee: AN,
+    },
   });
 });
 
