@@ -33,21 +33,16 @@ export interface ProxiedChatResponse {
 }
 
 interface ChatListItem {
-  chat: { users?: unknown[]; [field: string]: unknown };
+  users?: unknown[];
+  [field: string]: unknown;
 }
 
-/**
- * Hồ sơ người còn lại theo dạng FE đang đọc: `{ user: hồ sơ }`; không có trong danh bạ thì hồ
- * sơ tạm (danh sách viết `Unknown User`, lịch sử tin viết `unknown User`, giữ như Chat trả trước đây).
- */
-function partnerProfile(
+/** Hồ sơ người còn lại trong danh bạ; chưa có hồ sơ hoặc tài khoản đã xóa thì null. */
+function partnerOf(
   partnerId: string | undefined,
   directory: Map<string, unknown>,
-  fallbackName: string,
 ) {
-  const profile =
-    partnerId === undefined ? undefined : directory.get(partnerId);
-  return profile ? { user: profile } : { _id: partnerId, name: fallbackName };
+  return partnerId === undefined ? null : (directory.get(partnerId) ?? null);
 }
 
 @Injectable({ scope: Scope.REQUEST })
@@ -96,7 +91,7 @@ export class ChatService {
     return { statusCode: response.status, body: response.data };
   }
 
-  /** Chat chỉ trả cuộc trò chuyện; người còn lại lấy từ `chat.users`, danh bạ đọc song song. */
+  /** Chat chỉ trả cuộc trò chuyện; `partner` lấy theo `users`, danh bạ đọc song song. */
   async getAllChats(user: GatewayUser) {
     const [body, directory] = await Promise.all([
       this.upstream.get('/api/chat/chat/all', { user }) as Promise<{
@@ -106,15 +101,11 @@ export class ChatService {
     ]);
     return {
       ...body,
-      chats: body.chats.map(({ chat, ...rest }) => {
+      chats: body.chats.map((chat) => {
         const partnerId = chat.users
           ?.map(String)
           .find((id) => id !== String(user._id));
-        return {
-          ...rest,
-          user: partnerProfile(partnerId, directory, 'Unknown User'),
-          chat,
-        };
+        return { ...chat, partner: partnerOf(partnerId, directory) };
       }),
     };
   }
@@ -153,7 +144,7 @@ export class ChatService {
     }
   }
 
-  /** Chat trả `partnerId`; Gateway thay bằng `user` là hồ sơ người còn lại. */
+  /** Chat trả `partnerId`; Gateway thêm `partner` là hồ sơ người còn lại. */
   async getMessages(chatId: string, user: GatewayUser) {
     const [body, directory] = await Promise.all([
       this.upstream.get(`/api/chat/message/${encodeURIComponent(chatId)}`, {
@@ -161,10 +152,6 @@ export class ChatService {
       }) as Promise<{ partnerId?: string; [field: string]: unknown }>,
       this.userService.directoryById(user),
     ]);
-    const { partnerId, ...rest } = body;
-    return {
-      ...rest,
-      user: partnerProfile(partnerId, directory, 'unknown User'),
-    };
+    return { ...body, partner: partnerOf(body.partnerId, directory) };
   }
 }

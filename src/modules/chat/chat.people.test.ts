@@ -49,24 +49,24 @@ function harness(routes: Record<string, unknown>, existing: string[] = []) {
   return { service, steps };
 }
 
-test('danh sách chat: gắn hồ sơ người còn lại theo chat.users, không có thì hồ sơ tạm', async () => {
+test('danh sách chat: thêm partner theo users, không có hồ sơ thì null', async () => {
   const chatOne = { _id: 'c1', users: ['me-id', 'an-id'], unseenCount: 2 };
   const chatTwo = { _id: 'c2', users: ['gone-id', 'me-id'], unseenCount: 0 };
   const { service } = harness({
     'GET http://chat:5002/api/chat/chat/all': {
-      chats: [{ chat: chatOne }, { chat: chatTwo }],
+      chats: [chatOne, chatTwo],
     },
   });
 
   assert.deepEqual(await service.getAllChats(ME), {
     chats: [
-      { user: { user: AN }, chat: chatOne },
-      { user: { _id: 'gone-id', name: 'Unknown User' }, chat: chatTwo },
+      { ...chatOne, partner: AN },
+      { ...chatTwo, partner: null },
     ],
   });
 });
 
-test('lịch sử tin: thay partnerId bằng hồ sơ người còn lại', async () => {
+test('lịch sử tin: giữ partnerId, thêm partner (null khi không có hồ sơ)', async () => {
   const { service } = harness({
     'GET http://chat:5002/api/chat/message/c1': {
       messages: [{ text: 'chào' }],
@@ -80,11 +80,13 @@ test('lịch sử tin: thay partnerId bằng hồ sơ người còn lại', asyn
 
   assert.deepEqual(await service.getMessages('c1', ME), {
     messages: [{ text: 'chào' }],
-    user: { user: AN },
+    partnerId: 'an-id',
+    partner: AN,
   });
   assert.deepEqual(await service.getMessages('c2', ME), {
     messages: [],
-    user: { _id: 'gone-id', name: 'unknown User' },
+    partnerId: 'gone-id',
+    partner: null,
   });
 });
 
