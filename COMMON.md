@@ -26,6 +26,12 @@ Module nhiều tài nguyên tách controller theo tài nguyên, cùng prefix v�
 `workschedule-{schedule,attendance,policy,request}.controller.ts`; chúng dùng chung
 một service. Route, guard, role và Swagger không đổi khi tách.
 
+Dữ liệu của nhiều service được ghép ở Gateway, không chép sang nhau:
+`modules/user/user.service.ts` ghép username (User) với email, vai trò (Auth), và
+`WorkscheduleService` gắn `employee` vào các danh sách quản lý (chờ duyệt, tất cả,
+chi tiết đơn, chấm công hôm nay, báo cáo, đơn từ) bằng danh bạ của `UserService`,
+đọc song song với Workschedule. Danh bạ lỗi thì `employee` là `null`.
+
 `config/` chứa kiểm tra cấu hình; `decorators/` chứa metadata route; `enums/`
 chứa role; `interfaces/` chỉ chứa kiểu request. Các thư mục chỉ xuất hiện khi có
 file thực sự dùng. Test nằm cạnh phần được kiểm tra, không tạo file `index.ts`
